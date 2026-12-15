@@ -2003,11 +2003,14 @@ input[readonly]{background:var(--bg3);}
   <!-- RESULTADO (v4: faixa de três números + composição das saídas) -->
   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
     <div class="sub" style="font-size:.9rem;color:var(--tx2);">Resultado do período</div>
+    <div style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;">
     <label class="sel" style="display:inline-flex;align-items:center;gap:8px;font-size:.86rem;color:var(--tx2);">Período
       <select id="fin-ano-lucro" onchange="renderFinanceiro()" style="width:auto;padding:6px 10px;font-size:.86rem;">
         <option value="">Todos os anos</option><option>2025</option><option selected>2026</option><option>2027</option>
       </select>
     </label>
+    <button class="btn btn-primary btn-sm admin-only" onclick="gerarProvaFaturamento()" title="Gera um comprovante de faturamento (PDF) com os nomes das empresas parcialmente borrados — LGPD" style="width:auto;">Exportar prova de faturamento</button>
+    </div>
   </div>
   <div class="fin-row">
     <div class="fin-l"><span>Faturado</span><b id="ll-faturado">R$ 0</b><small>OS finalizadas no período</small></div>
@@ -7510,6 +7513,181 @@ function renderFinanceiro() {
       <td style="color:var(--org);">${fmtVal(d.aber)}</td>
       <td style="color:var(--tx2);">${fmtVal(d.total/d.cnt)}</td>
     </tr>`).join('');
+}
+
+
+// ══════════════════════════════════════
+// v3.4 — PROVA DE FATURAMENTO (exportação com nomes borrados · LGPD)
+// Usa o mesmo critério do card "Faturado": OS finalizadas, filtradas pelo ano de recebimento.
+// Nomes das empresas: só o começo de cada palavra fica legível; o resto é substituído por
+// letras de enchimento (NÃO as reais) com efeito borrado — o nome verdadeiro nunca vai pro arquivo.
+// Não exporta cliente, CPF/CNPJ de cliente, número de OS nem cidade.
+// ══════════════════════════════════════
+function _lgpdMascararNome(nome){
+  const STOP = new Set(['e','de','da','do','dos','das','&','ltda','me','epp','sa','s/a']);
+  const FILL = 'aeonrstilmcdpu';
+  let k = 0;
+  const txt = String(nome==null||nome===''?'Empresa não informada':nome).trim();
+  return txt.split(/\s+/).map(w=>{
+    if(STOP.has(w.toLowerCase())) return esc(w);
+    const keep = w.length<=3 ? 1 : Math.min(3, Math.ceil(w.length*0.4));
+    const hidden = w.length-keep;
+    let fill=''; for(let i=0;i<hidden;i++){ fill += FILL[(k++)%FILL.length]; }
+    return esc(w.slice(0,keep)) + (hidden>0?'<span class="bl">'+fill+'</span>':'');
+  }).join(' ');
+}
+
+function gerarProvaFaturamento(){
+  if(!isAdmin()){ toast('Apenas o administrador pode exportar a prova de faturamento.','err'); return; }
+  const anoSel = document.getElementById('fin-ano-lucro')?.value || '';
+  const base = DB.filter(os=>!isAberto(os) && parsVal(os.valor)>0)
+                 .filter(os=> !anoSel || getMesRecebimento(os).ano === parseInt(anoSel));
+  if(!base.length){ toast('Nenhuma OS finalizada com valor no período selecionado.','err'); return; }
+
+  const total = base.reduce((a,os)=>a+parsVal(os.valor),0);
+  const nOS = base.length;
+  const ticket = total/nOS;
+
+  // por empresa (nome normalizado quando possível)
+  const empMap = {};
+  base.forEach(os=>{
+    let e = os.empresa||'';
+    try{ if(typeof normalizeEmpresa==='function') e = normalizeEmpresa(e)||e; }catch(_){}
+    if(!e) e='(sem empresa)';
+    if(!empMap[e]) empMap[e]={v:0,n:0};
+    empMap[e].v += parsVal(os.valor); empMap[e].n++;
+  });
+  const empArr = Object.entries(empMap).sort((a,b)=>b[1].v-a[1].v);
+  const nEmp = empArr.length;
+  const TOP = 15;
+  let linhasEmp = empArr.slice(0,TOP);
+  const resto = empArr.slice(TOP);
+  const pct = v => (total>0? (v/total*100):0).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+  let htmlEmp = linhasEmp.map(([nome,d],i)=>`
+    <tr><td class="c">${i+1}</td><td>${_lgpdMascararNome(nome)}</td><td class="c">${d.n}</td><td class="r">${fmtVal(d.v)}</td><td class="r">${pct(d.v)}</td></tr>`).join('');
+  if(resto.length){
+    const rv = resto.reduce((a,[,d])=>a+d.v,0), rn = resto.reduce((a,[,d])=>a+d.n,0);
+    htmlEmp += `<tr><td class="c">—</td><td><i>Demais empresas (${resto.length})</i></td><td class="c">${rn}</td><td class="r">${fmtVal(rv)}</td><td class="r">${pct(rv)}</td></tr>`;
+  }
+
+  // por mês de recebimento (mesma base do total)
+  const mMap = {};
+  base.forEach(os=>{
+    const {mIdx, ano} = getMesRecebimento(os);
+    if(mIdx<0 || !ano) return;
+    const k = ano*12+mIdx;
+    mMap[k] = (mMap[k]||0) + parsVal(os.valor);
+  });
+  const mKeys = Object.keys(mMap).map(Number).sort((a,b)=>a-b);
+  const mMax = Math.max(1,...mKeys.map(k=>mMap[k]));
+  const mLbl = k => MESES_ABR[k%12]+'/'+String(Math.floor(k/12)).slice(2);
+  const htmlBars = mKeys.map(k=>`
+    <div class="col"><div class="bv">${(mMap[k]/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})}k</div>
+    <div class="bar" style="height:${Math.max(3,Math.round(mMap[k]/mMax*100))}px"></div><div class="bl2">${mLbl(k)}</div></div>`).join('');
+  const htmlMes = mKeys.map(k=>`<tr><td>${MESES[k%12]} de ${Math.floor(k/12)}</td><td class="r">${fmtVal(mMap[k])}</td></tr>`).join('');
+
+  // período efetivo (datas de fechamento)
+  let dMin=null, dMax=null;
+  base.forEach(os=>{
+    const d = os.dataFechamento ? _parseDateFlexivel(os.dataFechamento) : null;
+    if(d){ if(!dMin||d<dMin) dMin=d; if(!dMax||d>dMax) dMax=d; }
+  });
+  const fd = d => d? d.toLocaleDateString('pt-BR') : '—';
+  const periodoLabel = anoSel ? ('Ano de '+anoSel) : ('Acumulado — '+(mKeys.length? mLbl(mKeys[0])+' a '+mLbl(mKeys[mKeys.length-1]) : 'todo o período'));
+
+  const agora = new Date();
+  const src = total.toFixed(2)+'|'+nOS+'|'+periodoLabel+'|'+agora.toISOString().slice(0,10);
+  let h=5381; for(let i=0;i<src.length;i++){ h=((h<<5)+h+src.charCodeAt(i))>>>0; }
+  const cod = 'LCR-'+h.toString(16).toUpperCase().padStart(8,'0');
+
+  const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">
+<title>Prova de Faturamento — LC Rissati Engenharia — ${esc(periodoLabel)}</title>
+<style>
+  @page{size:A4;margin:14mm 12mm;}
+  *{box-sizing:border-box;}
+  body{font-family:Arial,Helvetica,sans-serif;color:#1b2430;margin:0;background:#eef1f6;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  .bar-top{position:sticky;top:0;background:#1a2540;color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;font-size:13px;z-index:5;}
+  .bar-top button{background:#2a78d6;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer;font-size:13px;}
+  .pg{width:210mm;max-width:100%;margin:14px auto;background:#fff;padding:14mm 13mm;box-shadow:0 2px 14px rgba(0,0,0,.12);}
+  .hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #184f95;padding-bottom:10px;margin-bottom:16px;}
+  .hd h1{font-size:20px;margin:0;color:#184f95;letter-spacing:.2px;}
+  .hd small{color:#5a6678;font-size:11px;}
+  .hd .ref{text-align:right;font-size:11px;color:#5a6678;line-height:1.5;}
+  .big{background:#f2f7ff;border:1px solid #cfe0f7;border-radius:10px;padding:16px 18px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:14px;}
+  .big .l{font-size:12px;color:#5a6678;text-transform:uppercase;letter-spacing:.6px;}
+  .big .v{font-size:32px;font-weight:800;color:#184f95;line-height:1.1;margin-top:2px;}
+  .big .p{font-size:12px;color:#5a6678;text-align:right;line-height:1.6;}
+  .kp{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px;}
+  .kp div{border:1px solid #dfe5ee;border-radius:8px;padding:9px 11px;}
+  .kp span{display:block;font-size:10px;color:#5a6678;text-transform:uppercase;letter-spacing:.5px;}
+  .kp b{font-size:15px;color:#1b2430;}
+  h2{font-size:13px;color:#184f95;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.6px;border-left:4px solid #2a78d6;padding-left:8px;}
+  table{width:100%;border-collapse:collapse;font-size:11.5px;}
+  th{background:#184f95;color:#fff;text-align:left;padding:7px 9px;font-size:10.5px;text-transform:uppercase;letter-spacing:.4px;}
+  td{padding:6px 9px;border-bottom:1px solid #e3e8f0;}
+  tr:nth-child(even) td{background:#f8fafd;}
+  .r{text-align:right;font-variant-numeric:tabular-nums;} .c{text-align:center;}
+  th.r{text-align:right;} th.c{text-align:center;}
+  .bl{color:transparent;text-shadow:0 0 6px rgba(20,30,50,.85),0 0 3px rgba(20,30,50,.55);user-select:none;-webkit-user-select:none;pointer-events:none;letter-spacing:.5px;}
+  .chart{display:flex;align-items:flex-end;gap:6px;height:150px;border-bottom:2px solid #c9d3e2;padding:0 4px 0;margin-bottom:4px;}
+  .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0;}
+  .bar{width:100%;max-width:34px;background:#2a78d6;border-radius:4px 4px 0 0;}
+  .bv{font-size:9px;color:#3b4658;margin-bottom:3px;white-space:nowrap;}
+  .labels{display:flex;gap:6px;padding:0 4px;} .labels div{flex:1;text-align:center;font-size:9px;color:#5a6678;}
+  .bl2{font-size:9px;color:#5a6678;margin-top:4px;white-space:nowrap;}
+  .decl{font-size:12px;line-height:1.65;text-align:justify;margin-top:16px;}
+  .lgpd{font-size:10.5px;color:#5a6678;background:#fafbfd;border:1px dashed #c9d3e2;border-radius:8px;padding:9px 12px;margin-top:14px;line-height:1.55;}
+  .sig{display:flex;gap:30px;margin-top:38px;}
+  .sig div{flex:1;border-top:1px solid #1b2430;padding-top:6px;font-size:11px;text-align:center;}
+  .ed{background:#fff6cc;padding:0 4px;border-radius:3px;outline:none;}
+  .ed:empty:before{content:'clique para preencher';color:#a08a2a;}
+  .ft{margin-top:16px;font-size:9.5px;color:#7a8596;text-align:center;border-top:1px solid #e3e8f0;padding-top:8px;}
+  .bk{page-break-inside:avoid;}
+  @media print{ body{background:#fff;} .bar-top{display:none;} .pg{box-shadow:none;margin:0;width:auto;padding:0;} .ed{background:none;} .ed:empty:before{content:'';} }
+</style></head><body>
+<div class="bar-top"><span>Pré-visualização — clique nos campos amarelos para preencher (CNPJ / responsável) antes de imprimir.</span>
+<button onclick="window.print()">Imprimir / Salvar como PDF</button></div>
+<div class="pg">
+  <div class="hd">
+    <div><h1>PROVA DE FATURAMENTO</h1><small>LC Rissati Engenharia Ltda · CNPJ: <span class="ed" contenteditable="true"></span></small></div>
+    <div class="ref">Período: <b>${esc(periodoLabel)}</b><br>Emitido em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}<br>Ref.: ${cod}</div>
+  </div>
+
+  <div class="big">
+    <div><div class="l">Total faturado no período</div><div class="v">${fmtVal(total)}</div></div>
+    <div class="p">OS finalizadas e faturadas: <b>${nOS}</b><br>Empresas atendidas: <b>${nEmp}</b><br>Fechamentos de ${fd(dMin)} a ${fd(dMax)}</div>
+  </div>
+
+  <div class="kp">
+    <div><span>Faturamento total</span><b>${fmtVal(total)}</b></div>
+    <div><span>OS faturadas</span><b>${nOS}</b></div>
+    <div><span>Ticket médio</span><b>${fmtVal(ticket)}</b></div>
+    <div><span>Empresas</span><b>${nEmp}</b></div>
+  </div>
+
+  <div class="bk"><h2>Evolução mensal do faturamento</h2>
+    <div class="chart">${htmlBars}</div>
+    <table style="margin-top:10px"><thead><tr><th>Mês de recebimento</th><th class="r">Valor faturado</th></tr></thead><tbody>${htmlMes}
+    <tr><td><b>Total</b></td><td class="r"><b>${fmtVal(total)}</b></td></tr></tbody></table>
+  </div>
+
+  <div class="bk"><h2>Faturamento por empresa contratante</h2>
+    <table><thead><tr><th class="c" style="width:34px">#</th><th>Empresa</th><th class="c">OS</th><th class="r">Valor faturado</th><th class="r">Part.</th></tr></thead>
+    <tbody>${htmlEmp}</tbody></table>
+  </div>
+
+  <div class="decl bk">Declaro, para os devidos fins, que a <b>LC Rissati Engenharia Ltda</b> faturou o valor total de <b>${fmtVal(total)}</b> no período <b>${esc(periodoLabel.toLowerCase())}</b>, referente a <b>${nOS}</b> ordens de serviço de engenharia finalizadas, conforme registros do seu sistema interno de controle de ordens de serviço. As informações acima são verdadeiras e podem ser comprovadas mediante apresentação das notas fiscais e demais documentos fiscais correspondentes.</div>
+
+  <div class="lgpd bk"><b>Proteção de dados (LGPD — Lei nº 13.709/2018):</b> os nomes das empresas foram parcialmente ocultados por efeito de borrão e este documento não contém nomes de clientes finais, CPF/CNPJ de clientes, endereços nem números de ordens de serviço. A versão completa fica arquivada na LC Rissati Engenharia e pode ser apresentada, mediante solicitação formal, a quem tenha legitimidade para recebê-la.</div>
+
+  <div class="sig bk"><div>Local e data<br><span class="ed" contenteditable="true"></span></div><div>Responsável legal — LC Rissati Engenharia<br><span class="ed" contenteditable="true"></span></div></div>
+  <div class="ft">Documento gerado pelo Sistema Controle OS · Ref. ${cod} · Valores em reais (R$)</div>
+</div></body></html>`;
+
+  const win = window.open('','_blank');
+  if(!win){ toast('O navegador bloqueou a nova janela. Permita pop-ups para este site e tente de novo.','err'); return; }
+  win.document.write(html);
+  win.document.close();
 }
 
 // ══════════════════════════════════════
