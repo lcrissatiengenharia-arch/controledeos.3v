@@ -7518,8 +7518,8 @@ function renderFinanceiro() {
 
 // ══════════════════════════════════════
 // v3.4 — PROVA DE FATURAMENTO (exportação com nomes borrados · LGPD)
-// Usa o mesmo critério do card "Faturado": OS finalizadas, filtradas pelo ano de recebimento.
-// Nomes das empresas: só o começo de cada palavra fica legível; o resto é substituído por
+// v3.4b: montante = TODAS as OS com valor (finalizadas + em aberto), com o detalhamento separado.
+// Nomes das empresas: só a letra inicial de cada palavra fica legível; o resto é substituído por
 // letras de enchimento (NÃO as reais) com efeito borrado — o nome verdadeiro nunca vai pro arquivo.
 // Não exporta cliente, CPF/CNPJ de cliente, número de OS nem cidade.
 // ══════════════════════════════════════
@@ -7530,7 +7530,7 @@ function _lgpdMascararNome(nome){
   const txt = String(nome==null||nome===''?'Empresa não informada':nome).trim();
   return txt.split(/\s+/).map(w=>{
     if(STOP.has(w.toLowerCase())) return esc(w);
-    const keep = w.length<=3 ? 1 : Math.min(3, Math.ceil(w.length*0.4));
+    const keep = 1;
     const hidden = w.length-keep;
     let fill=''; for(let i=0;i<hidden;i++){ fill += FILL[(k++)%FILL.length]; }
     return esc(w.slice(0,keep)) + (hidden>0?'<span class="bl">'+fill+'</span>':'');
@@ -7540,13 +7540,14 @@ function _lgpdMascararNome(nome){
 function gerarProvaFaturamento(){
   if(!isAdmin()){ toast('Apenas o administrador pode exportar a prova de faturamento.','err'); return; }
   const anoSel = document.getElementById('fin-ano-lucro')?.value || '';
-  const base = DB.filter(os=>!isAberto(os) && parsVal(os.valor)>0)
+  const base = DB.filter(os=>parsVal(os.valor)>0)
                  .filter(os=> !anoSel || getMesRecebimento(os).ano === parseInt(anoSel));
-  if(!base.length){ toast('Nenhuma OS finalizada com valor no período selecionado.','err'); return; }
+  if(!base.length){ toast('Nenhuma OS com valor no período selecionado.','err'); return; }
 
   const total = base.reduce((a,os)=>a+parsVal(os.valor),0);
   const nOS = base.length;
-  const ticket = total/nOS;
+  const fin = base.filter(os=>!isAberto(os)), abr = base.filter(isAberto);
+  const vFin = fin.reduce((a,os)=>a+parsVal(os.valor),0), vAbr = abr.reduce((a,os)=>a+parsVal(os.valor),0);
 
   // por empresa (nome normalizado quando possível)
   const empMap = {};
@@ -7596,12 +7597,12 @@ function gerarProvaFaturamento(){
   const periodoLabel = anoSel ? ('Ano de '+anoSel) : ('Acumulado — '+(mKeys.length? mLbl(mKeys[0])+' a '+mLbl(mKeys[mKeys.length-1]) : 'todo o período'));
 
   const agora = new Date();
-  const src = total.toFixed(2)+'|'+nOS+'|'+periodoLabel+'|'+agora.toISOString().slice(0,10);
+  const src = 'M'+total.toFixed(2)+'|'+nOS+'|'+periodoLabel+'|'+agora.toISOString().slice(0,10);
   let h=5381; for(let i=0;i<src.length;i++){ h=((h<<5)+h+src.charCodeAt(i))>>>0; }
   const cod = 'LCR-'+h.toString(16).toUpperCase().padStart(8,'0');
 
   const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">
-<title>Prova de Faturamento — LC Rissati Engenharia — ${esc(periodoLabel)}</title>
+<title>Montante de Serviços — LC Rissati Engenharia — ${esc(periodoLabel)}</title>
 <style>
   @page{size:A4;margin:14mm 12mm;}
   *{box-sizing:border-box;}
@@ -7649,39 +7650,39 @@ function gerarProvaFaturamento(){
 <button onclick="window.print()">Imprimir / Salvar como PDF</button></div>
 <div class="pg">
   <div class="hd">
-    <div><h1>PROVA DE FATURAMENTO</h1><small>LC Rissati Engenharia Ltda · CNPJ: <span class="ed" contenteditable="true"></span></small></div>
+    <div><h1>PROVA DE FATURAMENTO — MONTANTE TOTAL</h1><small>LC Rissati Engenharia Ltda · CNPJ: <span class="ed" contenteditable="true"></span></small></div>
     <div class="ref">Período: <b>${esc(periodoLabel)}</b><br>Emitido em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}<br>Ref.: ${cod}</div>
   </div>
 
   <div class="big">
-    <div><div class="l">Total faturado no período</div><div class="v">${fmtVal(total)}</div></div>
-    <div class="p">OS finalizadas e faturadas: <b>${nOS}</b><br>Empresas atendidas: <b>${nEmp}</b><br>Fechamentos de ${fd(dMin)} a ${fd(dMax)}</div>
+    <div><div class="l">Montante total no período</div><div class="v">${fmtVal(total)}</div></div>
+    <div class="p">Total de OS: <b>${nOS}</b> (${fin.length} finalizadas · ${abr.length} em aberto)<br>Empresas atendidas: <b>${nEmp}</b><br>Fechamentos de ${fd(dMin)} a ${fd(dMax)}</div>
   </div>
 
   <div class="kp">
-    <div><span>Faturamento total</span><b>${fmtVal(total)}</b></div>
-    <div><span>OS faturadas</span><b>${nOS}</b></div>
-    <div><span>Ticket médio</span><b>${fmtVal(ticket)}</b></div>
+    <div><span>Finalizadas (faturado)</span><b>${fmtVal(vFin)}</b></div>
+    <div><span>Em aberto (a faturar)</span><b>${fmtVal(vAbr)}</b></div>
+    <div><span>Total de OS</span><b>${nOS}</b></div>
     <div><span>Empresas</span><b>${nEmp}</b></div>
   </div>
 
-  <div class="bk"><h2>Evolução mensal do faturamento</h2>
+  <div class="bk"><h2>Evolução mensal do montante</h2>
     <div class="chart">${htmlBars}</div>
-    <table style="margin-top:10px"><thead><tr><th>Mês de recebimento</th><th class="r">Valor faturado</th></tr></thead><tbody>${htmlMes}
+    <table style="margin-top:10px"><thead><tr><th>Mês de recebimento</th><th class="r">Valor</th></tr></thead><tbody>${htmlMes}
     <tr><td><b>Total</b></td><td class="r"><b>${fmtVal(total)}</b></td></tr></tbody></table>
   </div>
 
-  <div class="bk"><h2>Faturamento por empresa contratante</h2>
-    <table><thead><tr><th class="c" style="width:34px">#</th><th>Empresa</th><th class="c">OS</th><th class="r">Valor faturado</th><th class="r">Part.</th></tr></thead>
+  <div class="bk"><h2>Montante por empresa contratante</h2>
+    <table><thead><tr><th class="c" style="width:34px">#</th><th>Empresa</th><th class="c">OS</th><th class="r">Valor</th><th class="r">Part.</th></tr></thead>
     <tbody>${htmlEmp}</tbody></table>
   </div>
 
-  <div class="decl bk">Declaro, para os devidos fins, que a <b>LC Rissati Engenharia Ltda</b> faturou o valor total de <b>${fmtVal(total)}</b> no período <b>${esc(periodoLabel.toLowerCase())}</b>, referente a <b>${nOS}</b> ordens de serviço de engenharia finalizadas, conforme registros do seu sistema interno de controle de ordens de serviço. As informações acima são verdadeiras e podem ser comprovadas mediante apresentação das notas fiscais e demais documentos fiscais correspondentes.</div>
+  <div class="decl bk">Declaro, para os devidos fins, que a <b>LC Rissati Engenharia Ltda</b> possui, no período <b>${esc(periodoLabel.toLowerCase())}</b>, o montante total de <b>${fmtVal(total)}</b> em <b>${nOS}</b> ordens de serviço de engenharia, sendo <b>${fmtVal(vFin)}</b> (${fin.length} OS) já finalizadas e faturadas e <b>${fmtVal(vAbr)}</b> (${abr.length} OS) em execução, ainda a faturar, conforme registros do seu sistema interno de controle de ordens de serviço. As informações acima são verdadeiras e podem ser comprovadas mediante apresentação dos contratos, ordens de serviço e notas fiscais e demais documentos fiscais correspondentes.</div>
 
   <div class="lgpd bk"><b>Proteção de dados (LGPD — Lei nº 13.709/2018):</b> os nomes das empresas foram parcialmente ocultados por efeito de borrão e este documento não contém nomes de clientes finais, CPF/CNPJ de clientes, endereços nem números de ordens de serviço. A versão completa fica arquivada na LC Rissati Engenharia e pode ser apresentada, mediante solicitação formal, a quem tenha legitimidade para recebê-la.</div>
 
   <div class="sig bk"><div>Local e data<br><span class="ed" contenteditable="true"></span></div><div>Responsável legal — LC Rissati Engenharia<br><span class="ed" contenteditable="true"></span></div></div>
-  <div class="ft">Documento gerado pelo Sistema Controle OS · Ref. ${cod} · Valores em reais (R$)</div>
+  <div class="ft">Documento gerado pelo Sistema Controle OS · Ref. ${cod} · Valores em reais (R$) · montante inclui OS finalizadas e em aberto</div>
 </div></body></html>`;
 
   const win = window.open('','_blank');
