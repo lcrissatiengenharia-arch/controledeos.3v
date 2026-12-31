@@ -1472,6 +1472,7 @@ input[readonly]{background:var(--bg3);}
     <div class="sb-sec admin-only">Financeiro</div>
     <button class="ni" id="btn-comissao-paulo" data-page="comissao-paulo" onclick="go('comissao-paulo')" style="display:none;"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="5"/><path d="M14.5 10.5a5 5 0 11-5 5"/></svg></span><span class="lbl" id="btn-comissao-lbl">Comissão — Paulo</span></button>
     <button class="ni admin-only" data-page="financeiro" onclick="go('financeiro')"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v18M7 7h7a3 3 0 010 6H9a3 3 0 000 6h8"/></svg></span><span class="lbl">Financeiro</span></button>
+    <button class="ni admin-only" data-page="dash-fin-comparativo" onclick="go('dash-fin-comparativo')"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 20V9M10 20V4M16 20v-8M21 20H3"/><path d="M13 7l3-3 3 3"/></svg></span><span class="lbl">Comparativo financeiro</span></button>
     <button class="ni admin-only" data-page="faturas" onclick="go('faturas')"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span><span class="lbl">Gerar fatura</span></button>
     <button class="ni admin-only" data-page="exportar-art" onclick="go('exportar-art')"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 4h12l4 4v12H4z"/><path d="M8 12h8M8 16h5"/></svg></span><span class="lbl">Exportar para ART</span></button>
 
@@ -2966,6 +2967,50 @@ input[readonly]{background:var(--bg3);}
   </div>
 </div>
 
+<!-- ═══ COMPARATIVO FINANCEIRO (só admin) ═══ -->
+<div class="page" id="page-dash-fin-comparativo">
+  <style>
+    #page-dash-fin-comparativo .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+    #page-dash-fin-comparativo .c{text-align:center;font-variant-numeric:tabular-nums;}
+    #page-dash-fin-comparativo th.r{text-align:right;} #page-dash-fin-comparativo th.c{text-align:center;}
+    .fc-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:12px;}
+    .fc-bar label{display:inline-flex;align-items:center;gap:7px;font-size:.84rem;color:var(--tx2);}
+    .fc-bar select{width:auto;padding:6px 10px;font-size:.84rem;}
+    .fc-aviso{font-size:.8rem;color:var(--tx3);margin:0 2px 14px;line-height:1.5;}
+    .fc-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px;}
+    .fc-kpi{text-align:left;}
+    .fc-kv{display:flex;gap:22px;align-items:flex-end;flex-wrap:wrap;margin-top:4px;}
+    .fc-kv small{display:block;font-size:.72rem;font-weight:700;letter-spacing:.4px;}
+    .fc-big{font-size:1.45rem;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;}
+    .fc-mid{font-size:1.05rem;font-weight:700;font-variant-numeric:tabular-nums;}
+    .fc-pill{padding:2px 8px;border-radius:999px;font-size:.76rem;font-weight:700;white-space:nowrap;}
+    .fc-tab td,.fc-tab th{padding:7px 9px;font-size:.84rem;}
+    .fc-tab tr.fc-tot td{font-weight:800;background:var(--bg4);border-top:2px solid var(--br);}
+    .fc-ins{margin:0;padding:2px 4px 2px 18px;font-size:.9rem;line-height:1.6;color:var(--tx2);}
+    .fc-ins li{margin-bottom:7px;} .fc-ins b{color:var(--tx);}
+    .fc-dbl{display:flex;flex-direction:column;gap:3px;min-width:110px;} .fc-dbl i{display:block;height:6px;border-radius:2px;min-width:2px;}
+    @media(max-width:900px){.fc-kpis{grid-template-columns:1fr 1fr;}}
+    @media(max-width:560px){.fc-kpis{grid-template-columns:1fr;}}
+  </style>
+  <div class="fc-bar">
+    <label>Ano A <select id="fc-ano-a" onchange="renderDashFinComparativo()"></select></label>
+    <label>contra Ano B <select id="fc-ano-b" onchange="renderDashFinComparativo()"></select></label>
+    <label>Base
+      <select id="fc-base" onchange="renderDashFinComparativo()">
+        <option value="rec" selected>Mês de recebimento (igual ao Financeiro)</option>
+        <option value="fech">Mês de fechamento da OS</option>
+      </select></label>
+    <label>Valores
+      <select id="fc-inc" onchange="renderDashFinComparativo()">
+        <option value="fin" selected>Só OS finalizadas (faturado)</option>
+        <option value="tudo">Finalizadas + em aberto (projeção)</option>
+      </select></label>
+    <label><input type="checkbox" id="fc-ytd" checked onchange="renderDashFinComparativo()"> Comparar o mesmo período (até o mês atual)</label>
+    <button class="btn btn-ghost btn-sm" onclick="fcExportarCSV()" style="width:auto;">Exportar CSV</button>
+  </div>
+  <div id="fc-root"></div>
+</div>
+
 <!-- ═══ PAINEL DE RECEBIMENTOS ═══ -->
 <div class="page" id="page-dash-recebimentos">
   <div class="stats" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px;">
@@ -3343,6 +3388,7 @@ const PAGE_LEADS = {
   'dash-metas':'Prazo cumprido por empresa e por tipo, contra a meta ajustável.',
   'dash-feed':'Quem mexeu em quê, do mais recente para o mais antigo.',
   'dash-comparativo':'Dois anos lado a lado: volume, prazo e valor.',
+  'dash-fin-comparativo':'Faturamento, lucro e margem mês a mês e ano a ano. Só o administrador vê esta página.',
 };
 function _cabecalhoPagina(id){
   if(id==='dashboard') return;
@@ -4072,7 +4118,8 @@ const PAGE_TITLES = {
   'dash-timeline':'Timeline de OS Críticas',
   'dash-metas':'Metas e SLA por Empresa',
   'dash-feed':'Feed de Atividade em Tempo Real',
-  'dash-comparativo':'Comparativo Anual'
+  'dash-comparativo':'Comparativo Anual',
+  'dash-fin-comparativo':'Comparativo Financeiro'
 };
 
 let DB = [];
@@ -5151,6 +5198,7 @@ function etapasMini(os) {
 // NAVIGATION
 // ══════════════════════════════════════
 function go(id) {
+  if(id==='dash-fin-comparativo' && !isAdmin()){ toast('Esta página é restrita ao administrador.','err'); return; }
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.ni').forEach(n=>n.classList.remove('active'));
   document.getElementById('page-'+id).classList.add('active');
@@ -5190,6 +5238,7 @@ function renderPage(id) {
   else if(id==='dash-timeline') renderDashTimeline();
   else if(id==='dash-metas') renderDashMetas();
   else if(id==='dash-feed') renderDashFeed();
+  else if(id==='dash-fin-comparativo') renderDashFinComparativo();
   else if(id==='dash-comparativo') renderDashComparativo();
   else if(id==='dash-recebimentos') renderDashRecebimentos();
   else if(id==='dash-produtividade') renderDashProdutividade();
@@ -10500,6 +10549,311 @@ function renderDashFeed() {
 // ══════════════════════════════════════════════════════════════
 // DASHBOARD 6 — COMPARATIVO ANUAL
 // ══════════════════════════════════════════════════════════════
+
+// ══════════════════════════════════════════════════════════════════════
+// v4.2 — COMPARATIVO FINANCEIRO (só admin): mês a mês e ano a ano
+// Mesmas regras do Financeiro: faturado = OS finalizadas por mês de recebimento (fechamento + 1 mês);
+// saídas = impostos 12% + comissão do Paulo (calcComissaoPaulo) + R$ 700 salário + R$ 350 contador por mês decorrido.
+// ══════════════════════════════════════════════════════════════════════
+const FC_FIXO_MES = 700 + 350;   // salário João Paulo + contador (por mês decorrido)
+const FC_IMPOSTO  = 0.12;
+let _fcUltimo = null;            // última computação (usada pelo CSV)
+
+function _fcFuturo(ano, m){ const h=new Date(); return ano>h.getFullYear() || (ano===h.getFullYear() && m>h.getMonth()); }
+function _fcPct(a,b){ return (b>0) ? (a-b)/b*100 : null; }
+function _fcFmtPct(d, casas){ if(d===null||!isFinite(d)) return '—'; return (d>=0?'+':'')+d.toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:casas==null?1:casas})+'%'; }
+function _fcPill(d, opt){
+  opt=opt||{};
+  if(d===null||!isFinite(d)) return `<span class="viz-pill fc-pill" style="color:var(--tx3);background:var(--bg4);">• sem base</span>`;
+  if(Math.abs(d)<0.05) return `<span class="viz-pill fc-pill" style="color:var(--tx2);background:var(--bg4);">= estável</span>`;
+  const up = d>0, bom = opt.neutro ? null : (opt.inverso ? !up : up);
+  const cor = bom===null ? ['var(--tx2)','var(--bg4)'] : bom ? ['#0a4f0a','rgba(12,163,12,.12)'] : ['#7a1d1d','rgba(208,59,59,.12)'];
+  return `<span class="viz-pill fc-pill" style="color:${cor[0]};background:${cor[1]};">${up?'▲':'▼'} ${_fcFmtPct(d)}</span>`;
+}
+function _fcDeltaTxt(a,b){ const d=a-b; return (d>=0?'+':'−')+fmtVal(Math.abs(d)).replace('R$ ','R$ '); }
+
+// agrega todas as OS com valor em estrutura ano → 12 meses
+function _fcCalcular(base, incAberto){
+  const anos = {};
+  const novoAno = () => ({ meses: Array.from({length:12},()=>({fat:0,n:0,com:0,nAb:0,fatAb:0})), emp:{}, tipo:{} });
+  DB.forEach(os=>{
+    const v = parsVal(os.valor); if(!(v>0)) return;
+    const aberto = isAberto(os);
+    if(aberto && !incAberto) return;
+    let m=-1, a=null;
+    if(base==='fech' && !aberto && os.dataFechamento){
+      const d=_parseDateFlexivel(os.dataFechamento); if(d){ m=d.getMonth(); a=d.getFullYear(); }
+    } else {
+      const r=getMesRecebimento(os); m=r.mIdx; a=r.ano;
+    }
+    if(m<0 || !a) return;
+    if(!anos[a]) anos[a]=novoAno();
+    const mm = anos[a].meses[m];
+    mm.fat += v; mm.n++;
+    if(aberto){ mm.nAb++; mm.fatAb += v; }
+    let com=0; try{ com = calcComissaoPaulo(os)||0; }catch(_){}
+    mm.com += com;
+    let e = os.empresa||''; try{ if(typeof normalizeEmpresa==='function') e = normalizeEmpresa(e)||e; }catch(_){}
+    if(!e) e='(sem empresa)';
+    const t = os.tipoServico || '(sem tipo)';
+    (anos[a].emp[e] = anos[a].emp[e]||{v:0,n:0}); anos[a].emp[e].v+=v; anos[a].emp[e].n++;
+    (anos[a].tipo[t] = anos[a].tipo[t]||{v:0,n:0}); anos[a].tipo[t].v+=v; anos[a].tipo[t].n++;
+  });
+  // por mês: impostos, fixos e lucro
+  Object.keys(anos).forEach(a=>{
+    anos[a].meses.forEach((mm,i)=>{
+      mm.futuro = _fcFuturo(+a,i);
+      mm.imp = mm.fat*FC_IMPOSTO;
+      mm.fix = mm.futuro ? 0 : FC_FIXO_MES;
+      mm.sai = mm.imp + mm.com + mm.fix;
+      mm.luc = mm.futuro ? 0 : mm.fat - mm.sai;
+    });
+  });
+  return anos;
+}
+// totais de um ano até o mês `lim` (0–11), ignorando meses futuros
+function _fcTotais(anoObj, lim){
+  const t={fat:0,n:0,imp:0,com:0,fix:0,sai:0,luc:0,nAb:0,fatAb:0,meses:0};
+  if(!anoObj) return t;
+  anoObj.meses.forEach((mm,i)=>{
+    if(i>lim || mm.futuro) return;
+    t.fat+=mm.fat; t.n+=mm.n; t.imp+=mm.imp; t.com+=mm.com; t.fix+=mm.fix; t.sai+=mm.sai; t.luc+=mm.luc; t.nAb+=mm.nAb; t.fatAb+=mm.fatAb; t.meses++;
+  });
+  t.margem = t.fat>0 ? t.luc/t.fat*100 : null;
+  t.ticket = t.n>0 ? t.fat/t.n : 0;
+  return t;
+}
+
+// gráfico de linhas (várias séries, pontos nulos quebram a linha)
+function _fcLinhasSVG(o){
+  const W=720,H=220,pl=52,pr=14,pt=16,pb=28,pw=W-pl-pr,ph=H-pt-pb,n=o.rotulos.length;
+  const todos=[]; o.series.forEach(s=>s.valores.forEach(v=>{ if(v!=null) todos.push(v); }));
+  const mx=Math.max(...todos,1), passo=_passoEixo(mx), top=Math.max(passo,Math.ceil(mx/passo)*passo);
+  const X=i=>pl+(n>1? i*pw/(n-1) : pw/2), Y=v=>pt+ph-(v/top)*ph;
+  const fmtTick=o.fmtTick||String;
+  let s='';
+  for(let t=0;t<=top+1e-9;t+=passo){ const y=Y(t); s+=`<line class="grid" x1="${pl}" x2="${W-pr}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/><text x="${pl-7}" y="${(y+3.5).toFixed(1)}" text-anchor="end">${fmtTick(t)}</text>`; }
+  s+=`<line class="base" x1="${pl}" x2="${W-pr}" y1="${pt+ph}" y2="${pt+ph}"/>`;
+  o.rotulos.forEach((r,i)=>{ s+=`<text x="${X(i).toFixed(1)}" y="${H-8}" text-anchor="middle">${r}</text>`; });
+  o.series.forEach(se=>{
+    let d='', aberto=false;
+    se.valores.forEach((v,i)=>{ if(v==null){ aberto=false; return; } d+=(aberto?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)+' '; aberto=true; });
+    if(d) s+=`<path d="${d}" fill="none" stroke="${se.cor}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"${se.tracejado?' stroke-dasharray="6 4"':''}/>`;
+    se.valores.forEach((v,i)=>{ if(v!=null) s+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="2.8" fill="${se.cor}"/>`; });
+  });
+  const bw = n>1 ? pw/(n-1) : pw;
+  for(let i=0;i<n;i++) s+=`<g data-i="${i}"><rect class="hit" x="${(X(i)-bw/2).toFixed(1)}" y="${pt}" width="${bw.toFixed(1)}" height="${ph}"/></g>`;
+  const id='svg'+Math.random().toString(36).slice(2,8);
+  _vizTipBind(id, o.tip);
+  return `<svg class="chart" id="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.titulo||'')}">${s}</svg>`+
+    `<div class="legenda">${o.series.map(se=>`<span style="--c:${se.cor}"><i></i>${esc(se.nome)}</span>`).join('')}</div>`;
+}
+
+// tabela de variação por empresa / tipo (A × B)
+function _fcTabelaDelta(mapA, mapB, anoA, anoB, rotuloCol, limite){
+  const nomes=[...new Set([...Object.keys(mapA),...Object.keys(mapB)])];
+  const linhas=nomes.map(n=>({n, a:(mapA[n]||{}).v||0, b:(mapB[n]||{}).v||0, na:(mapA[n]||{}).n||0, nb:(mapB[n]||{}).n||0}))
+    .sort((x,y)=>Math.max(y.a,y.b)-Math.max(x.a,x.b)).slice(0,limite||12);
+  const mx=Math.max(1,...linhas.map(l=>Math.max(l.a,l.b)));
+  if(!linhas.length) return '<p style="font-size:.86rem;color:var(--tx3);padding:8px 0;">Sem dados.</p>';
+  return `<div class="tw"><table><thead><tr><th>${rotuloCol}</th><th class="r">${anoA}</th><th class="r">${anoB}</th><th class="r">Δ R$</th><th class="r">Δ %</th><th style="min-width:120px">Peso</th></tr></thead><tbody>`+
+    linhas.map(l=>{ const d=_fcPct(l.a,l.b);
+      return `<tr><td style="font-weight:600">${esc(l.n)}<small style="display:block;color:var(--tx3);font-weight:400">${l.na} OS · ${l.nb} OS</small></td>
+      <td class="r">${fmtVal(l.a)}</td><td class="r" style="color:var(--tx2)">${fmtVal(l.b)}</td>
+      <td class="r">${_fcDeltaTxt(l.a,l.b)}</td><td class="r">${l.b>0||l.a>0?_fcPill(l.b>0?d:null):''}</td>
+      <td><div class="fc-dbl"><i style="width:${(l.a/mx*100).toFixed(1)}%;background:${VIZ.series[0]}"></i><i style="width:${(l.b/mx*100).toFixed(1)}%;background:${VIZ.series[1]}"></i></div></td></tr>`; }).join('')+
+    `</tbody></table></div>`;
+}
+
+function renderDashFinComparativo(){
+  const root=document.getElementById('fc-root'); if(!root) return;
+  if(!isAdmin()){ root.innerHTML='<div class="card"><p style="padding:18px;color:var(--tx2)">Esta página é restrita ao administrador.</p></div>'; return; }
+
+  const base = document.getElementById('fc-base')?.value || 'rec';
+  const incAb = (document.getElementById('fc-inc')?.value || 'fin') === 'tudo';
+  const dados = _fcCalcular(base, incAb);
+  const anosDados = Object.keys(dados).map(Number).sort((a,b)=>a-b);
+  const hoje = new Date(), anoHoje = hoje.getFullYear(), mesHoje = hoje.getMonth();
+  if(!anosDados.length){ root.innerHTML='<div class="card"><p style="padding:18px;color:var(--tx2)">Ainda não há OS com valor para comparar.</p></div>'; return; }
+
+  // seletores de ano (mantém a escolha atual)
+  const selA=document.getElementById('fc-ano-a'), selB=document.getElementById('fc-ano-b');
+  const anosOpt = [...new Set([...anosDados, anoHoje])].sort((a,b)=>b-a);
+  const popular=(sel,pad)=>{ const atual=sel.value; sel.innerHTML=anosOpt.map(y=>`<option value="${y}">${y}</option>`).join(''); sel.value = (atual && anosOpt.includes(+atual)) ? atual : String(pad); };
+  const recente = anosOpt[0], anterior = anosOpt[1] || anosOpt[0];
+  if(selA && selB && (selA.dataset.pronto!=='1' || selA.options.length!==anosOpt.length)){ popular(selA,recente); popular(selB,anterior); selA.dataset.pronto='1'; }
+  const anoA = parseInt(selA?.value||recente), anoB = parseInt(selB?.value||anterior);
+  const A = dados[anoA] || _fcCalcularVazio(), B = dados[anoB] || _fcCalcularVazio();
+  if(!dados[anoA]) A.meses.forEach((mm,i)=>{ mm.futuro=_fcFuturo(anoA,i); mm.imp=0; mm.fix=mm.futuro?0:FC_FIXO_MES; mm.sai=mm.fix; mm.luc=mm.futuro?0:-mm.fix; });
+  if(!dados[anoB]) B.meses.forEach((mm,i)=>{ mm.futuro=_fcFuturo(anoB,i); mm.imp=0; mm.fix=mm.futuro?0:FC_FIXO_MES; mm.sai=mm.fix; mm.luc=mm.futuro?0:-mm.fix; });
+
+  // mesmo período? (quando um dos anos é o corrente)
+  const emCurso = (anoA===anoHoje || anoB===anoHoje);
+  const ytd = !!document.getElementById('fc-ytd')?.checked && emCurso;
+  const lim = ytd ? mesHoje : 11;
+  const tA=_fcTotais(A,lim), tB=_fcTotais(B,lim);
+  const periodoTxt = ytd ? `Jan–${MESES_ABR[mesHoje]}` : 'Ano completo';
+  const corA=VIZ.series[0], corB=VIZ.series[1];
+
+  // ── KPIs ──
+  const kp=[
+    {l:'Faturamento', a:tA.fat, b:tB.fat, f:fmtVal, d:_fcPct(tA.fat,tB.fat)},
+    {l:'Lucro líquido', a:tA.luc, b:tB.luc, f:fmtVal, d:(tB.luc>0?_fcPct(tA.luc,tB.luc):null)},
+    {l:'Margem líquida', a:tA.margem, b:tB.margem, f:v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%', d:(tA.margem!=null&&tB.margem!=null)? (tA.margem-tB.margem):null, pp:true},
+    {l:'OS no período', a:tA.n, b:tB.n, f:v=>String(v), d:_fcPct(tA.n,tB.n)},
+    {l:'Ticket médio', a:tA.ticket, b:tB.ticket, f:fmtVal, d:_fcPct(tA.ticket,tB.ticket)},
+    {l:'Saídas (imp. + com. + fixos)', a:tA.sai, b:tB.sai, f:fmtVal, d:_fcPct(tA.sai,tB.sai), neutro:true},
+  ];
+  const htmlKpi = kp.map(k=>`<div class="stat fc-kpi" style="--sc:var(--acc)">
+      <div class="stat-lbl">${k.l}</div>
+      <div class="fc-kv"><div><small style="color:${corA}">${anoA}</small><div class="fc-big">${k.a==null?'—':k.f(k.a)}</div></div>
+        <div style="opacity:.75"><small style="color:${corB}">${anoB}</small><div class="fc-mid">${k.b==null?'—':k.f(k.b)}</div></div></div>
+      <div style="margin-top:8px">${k.pp ? (k.d==null?_fcPill(null):`<span class="viz-pill fc-pill" style="color:${k.d>=0?'#0a4f0a':'#7a1d1d'};background:${k.d>=0?'rgba(12,163,12,.12)':'rgba(208,59,59,.12)'};">${k.d>=0?'▲':'▼'} ${(k.d>=0?'+':'')+k.d.toLocaleString('pt-BR',{maximumFractionDigits:1})} p.p.</span>`) : _fcPill(k.d,{neutro:k.neutro})}
+      ${k.l==='Faturamento'||k.l==='Lucro líquido' ? `<small style="color:var(--tx3);margin-left:6px">${_fcDeltaTxt(k.a||0,k.b||0)}</small>`:''}</div></div>`).join('');
+
+  // ── séries mensais ──
+  const fatA=A.meses.map(m=>m.fat), fatB=B.meses.map(m=>m.fat);
+  const lucA=A.meses.map(m=>m.luc), lucB=B.meses.map(m=>m.luc);
+  const clamp=a=>a.map(v=>Math.max(0,v));
+  const acum=(arr,ob)=>{ let s=0; return arr.map((v,i)=>{ if(ob.meses[i].futuro) return null; s+=v; return s; }); };
+  const acA=acum(fatA,A), acB=acum(fatB,B);
+  const cGraf1 = colunasDuplasSVG({ a:fatA.map((v,i)=>A.meses[i].futuro?0:v), b:fatB.map((v,i)=>B.meses[i].futuro?0:v), rotulos:MESES_ABR, nomes:[String(anoA),String(anoB)], cores:[corA,corB], fmt:fmtVal, fmtTick:_fmtMil, atual:(anoA===anoHoje||anoB===anoHoje)?mesHoje:-1, titulo:`Faturamento por mês, ${anoA} e ${anoB}`,
+     tip:i=>`${MESES[i]}: ${anoA} ${fmtVal(fatA[i])} · ${anoB} ${fmtVal(fatB[i])} (${_fcFmtPct(_fcPct(fatA[i],fatB[i]))})` });
+  const cGraf2 = colunasDuplasSVG({ a:clamp(lucA), b:clamp(lucB), rotulos:MESES_ABR, nomes:[String(anoA),String(anoB)], cores:[corA,corB], fmt:fmtVal, fmtTick:_fmtMil, atual:(anoA===anoHoje||anoB===anoHoje)?mesHoje:-1, titulo:`Lucro líquido por mês, ${anoA} e ${anoB}`,
+     tip:i=>`${MESES[i]}: lucro ${anoA} ${fmtVal(lucA[i])} · ${anoB} ${fmtVal(lucB[i])}` });
+  const cGraf3 = _fcLinhasSVG({ rotulos:MESES_ABR, titulo:`Faturamento acumulado, ${anoA} e ${anoB}`, fmtTick:_fmtMil,
+     series:[{nome:String(anoA),cor:corA,valores:acA},{nome:String(anoB),cor:corB,valores:acB,tracejado:true}],
+     tip:i=>`Até ${MESES[i]}: ${anoA} ${acA[i]==null?'—':fmtVal(acA[i])} · ${anoB} ${acB[i]==null?'—':fmtVal(acB[i])}` });
+
+  // trimestres
+  const tri=(ob,q)=>[0,1,2].reduce((s,k)=>{ const m=ob.meses[q*3+k]; return s+(m.futuro?0:m.fat); },0);
+  const triA=[0,1,2,3].map(q=>tri(A,q)), triB=[0,1,2,3].map(q=>tri(B,q));
+  const cGraf4 = colunasDuplasSVG({ a:triA, b:triB, rotulos:['1º tri','2º tri','3º tri','4º tri'], nomes:[String(anoA),String(anoB)], cores:[corA,corB], fmt:fmtVal, fmtTick:_fmtMil, titulo:'Faturamento por trimestre',
+     tip:i=>`${i+1}º trimestre: ${anoA} ${fmtVal(triA[i])} · ${anoB} ${fmtVal(triB[i])} (${_fcFmtPct(_fcPct(triA[i],triB[i]))})` });
+
+  // série contínua (últimos 24 meses até hoje)
+  const serie=[];
+  for(let k=23;k>=0;k--){ const d=new Date(anoHoje, mesHoje-k, 1); const y=d.getFullYear(), m=d.getMonth(); const mm=(dados[y]||{}).meses?.[m]; serie.push({y,m,v:mm?mm.fat:0,luc:mm?mm.luc:0}); }
+  const cGraf5 = colunasSVG({ valores:serie.map(s=>s.v), rotulos:serie.map((s,i)=> (s.m===0||i===0)? MESES_ABR[s.m]+'/'+String(s.y).slice(2) : MESES_ABR[s.m]), fmt:fmtVal, fmtTick:_fmtMil, atual:serie.length-1, titulo:'Faturamento dos últimos 24 meses',
+     tip:i=>`${MESES[serie[i].m]}/${serie[i].y}: ${fmtVal(serie[i].v)} (lucro ${fmtVal(serie[i].luc)})` });
+
+  // ── tabela mês a mês ──
+  const mxMes = Math.max(1,...fatA,...fatB);
+  let linhasMes='';
+  for(let i=0;i<12;i++){
+    const a=A.meses[i], b=B.meses[i];
+    const dFat=_fcPct(a.fat,b.fat), prev = i>0 ? A.meses[i-1] : (dados[anoA-1]?dados[anoA-1].meses[11]:null);
+    const mom = (!a.futuro && prev && prev.fat>0) ? _fcPct(a.fat,prev.fat) : null;
+    const cel=(m,cor)=> m.futuro ? '<span style="color:var(--tx4)">—</span>' : fmtVal(m.fat);
+    const bar=(v,fut)=> fut?'':`style="background:linear-gradient(90deg,rgba(42,120,214,.16) ${(v/mxMes*100).toFixed(1)}%,transparent ${(v/mxMes*100).toFixed(1)}%)"`;
+    const dLuc = (!a.futuro && !b.futuro && b.luc>0) ? _fcPct(a.luc,b.luc) : null;
+    linhasMes+=`<tr${a.futuro?' style="opacity:.55"':''}>
+      <td style="font-weight:600">${MESES[i]}${(i===mesHoje&&emCurso)?' <span class="viz-pill fc-pill" style="color:var(--acc);background:var(--bg4)">mês atual</span>':''}</td>
+      <td class="r" ${bar(a.fat,a.futuro)}>${cel(a)}</td>
+      <td class="r" style="color:var(--tx2)" ${bar(b.fat,b.futuro)}>${cel(b)}</td>
+      <td class="r">${(a.futuro||b.futuro)?'—':_fcDeltaTxt(a.fat,b.fat)}</td>
+      <td class="r">${(a.futuro)?'—':(b.fat>0?_fcPill(dFat):'<span style="color:var(--tx4)">—</span>')}</td>
+      <td class="r">${a.futuro?'—':_fcFmtPct(mom)}</td>
+      <td class="c">${a.futuro?'—':a.n}</td><td class="c" style="color:var(--tx2)">${b.futuro?'—':b.n}</td>
+      <td class="r">${a.futuro?'—':fmtVal(a.luc)}</td><td class="r" style="color:var(--tx2)">${b.futuro?'—':fmtVal(b.luc)}</td>
+      <td class="r">${dLuc===null?'—':_fcPill(dLuc)}</td></tr>`;
+  }
+  const tAfull=_fcTotais(A,11), tBfull=_fcTotais(B,11);
+  const linhaTot=`<tr class="fc-tot"><td>Total (${periodoTxt})</td><td class="r">${fmtVal(tA.fat)}</td><td class="r">${fmtVal(tB.fat)}</td><td class="r">${_fcDeltaTxt(tA.fat,tB.fat)}</td><td class="r">${_fcPill(_fcPct(tA.fat,tB.fat))}</td><td class="r">—</td><td class="c">${tA.n}</td><td class="c">${tB.n}</td><td class="r">${fmtVal(tA.luc)}</td><td class="r">${fmtVal(tB.luc)}</td><td class="r">${_fcPill(tB.luc>0?_fcPct(tA.luc,tB.luc):null)}</td></tr>`;
+  const linhaTotFull = ytd ? `<tr class="fc-tot" style="opacity:.8"><td>Ano completo</td><td class="r">${fmtVal(tAfull.fat)}</td><td class="r">${fmtVal(tBfull.fat)}</td><td class="r">${_fcDeltaTxt(tAfull.fat,tBfull.fat)}</td><td class="r">${_fcPill(_fcPct(tAfull.fat,tBfull.fat))}</td><td class="r">—</td><td class="c">${tAfull.n}</td><td class="c">${tBfull.n}</td><td class="r">${fmtVal(tAfull.luc)}</td><td class="r">${fmtVal(tBfull.luc)}</td><td class="r">—</td></tr>`:'';
+
+  // ── ano a ano (todos os anos) ──
+  const anosAA = anosDados;
+  const linhasAno = anosAA.map(y=>{
+    const lm = (y===anoHoje) ? mesHoje : 11;
+    const t=_fcTotais(dados[y], lm), tp = dados[y-1] ? _fcTotais(dados[y-1], lm) : null;
+    const g = tp ? _fcPct(t.fat,tp.fat) : null, gl = (tp && tp.luc>0) ? _fcPct(t.luc,tp.luc) : null;
+    return {y, t, g, gl, parcial:(y===anoHoje), lm};
+  });
+  const htmlAno = `<div class="tw"><table><thead><tr><th>Ano</th><th class="r">Faturado</th><th class="c">OS</th><th class="r">Ticket médio</th><th class="r">Saídas</th><th class="r">Lucro líquido</th><th class="r">Margem</th><th class="r">Faturamento vs ano anterior*</th><th class="r">Lucro vs ano anterior*</th></tr></thead><tbody>`+
+    linhasAno.map(r=>`<tr><td style="font-weight:700">${r.y}${r.parcial?` <span class="viz-pill fc-pill" style="color:var(--acc);background:var(--bg4)">até ${MESES_ABR[r.lm]}</span>`:''}</td>
+      <td class="r">${fmtVal(r.t.fat)}</td><td class="c">${r.t.n}</td><td class="r">${fmtVal(r.t.ticket)}</td><td class="r" style="color:var(--tx2)">${fmtVal(r.t.sai)}</td>
+      <td class="r" style="font-weight:700">${fmtVal(r.t.luc)}</td><td class="r">${r.t.margem==null?'—':r.t.margem.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%'}</td>
+      <td class="r">${r.g===null?'<span style="color:var(--tx4)">—</span>':_fcPill(r.g)}</td><td class="r">${r.gl===null?'<span style="color:var(--tx4)">—</span>':_fcPill(r.gl)}</td></tr>`).join('')+
+    `</tbody></table></div><p style="font-size:.78rem;color:var(--tx3);margin:8px 2px 0">* Comparado ao mesmo período do ano anterior (no ano em curso, só até o mês atual).</p>`;
+  const cGraf6 = colunasDuplasSVG({ a:linhasAno.map(r=>r.t.fat), b:linhasAno.map(r=>Math.max(0,r.t.luc)), rotulos:linhasAno.map(r=>String(r.y)), nomes:['Faturado','Lucro líquido'], cores:[VIZ.series[0],VIZ.series[2]], fmt:fmtVal, fmtTick:_fmtMil, titulo:'Faturado e lucro líquido por ano',
+     tip:i=>`${linhasAno[i].y}: faturado ${fmtVal(linhasAno[i].t.fat)} · lucro ${fmtVal(linhasAno[i].t.luc)}` });
+
+  // ── leitura automática ──
+  const ins=[];
+  const mesesA = A.meses.map((m,i)=>({i,v:m.fat,f:m.futuro})).filter(x=>!x.f && x.v>0);
+  const mesesB = B.meses.map((m,i)=>({i,v:m.fat,f:m.futuro})).filter(x=>!x.f && x.v>0);
+  const dTot=_fcPct(tA.fat,tB.fat);
+  if(dTot!==null) ins.push(`Faturamento ${periodoTxt.toLowerCase()==='ano completo'?'do ano':'no mesmo período'}: <b>${anoA}</b> ${dTot>=0?'superou':'ficou abaixo de'} <b>${anoB}</b> em <b>${fmtVal(Math.abs(tA.fat-tB.fat))}</b> (${_fcFmtPct(dTot)}).`);
+  if(mesesA.length){ const best=mesesA.reduce((x,y)=>y.v>x.v?y:x), worst=mesesA.reduce((x,y)=>y.v<x.v?y:x); ins.push(`Melhor mês de ${anoA}: <b>${MESES[best.i]}</b> (${fmtVal(best.v)}). Mais fraco: <b>${MESES[worst.i]}</b> (${fmtVal(worst.v)}).`); }
+  if(mesesB.length){ const bestB=mesesB.reduce((x,y)=>y.v>x.v?y:x); ins.push(`Melhor mês de ${anoB}: <b>${MESES[bestB.i]}</b> (${fmtVal(bestB.v)}).`); }
+  const difs=[]; for(let i=0;i<12;i++){ if(A.meses[i].futuro||B.meses[i].futuro) continue; difs.push({i,d:fatA[i]-fatB[i]}); }
+  if(difs.length){ const up=difs.reduce((x,y)=>y.d>x.d?y:x), dn=difs.reduce((x,y)=>y.d<x.d?y:x);
+    if(up.d>0) ins.push(`Maior avanço sobre ${anoB}: <b>${MESES[up.i]}</b> (+${fmtVal(up.d)}).`);
+    if(dn.d<0) ins.push(`Maior queda frente a ${anoB}: <b>${MESES[dn.i]}</b> (−${fmtVal(Math.abs(dn.d))}).`); }
+  if(tA.margem!=null && tB.margem!=null) ins.push(`Margem líquida: <b>${tA.margem.toLocaleString('pt-BR',{maximumFractionDigits:1})}%</b> em ${anoA} contra <b>${tB.margem.toLocaleString('pt-BR',{maximumFractionDigits:1})}%</b> em ${anoB}.`);
+  const empA=Object.entries(A.emp).sort((a,b)=>b[1].v-a[1].v);
+  const totEmpA=empA.reduce((s,[,d])=>s+d.v,0);
+  if(empA.length && totEmpA>0) ins.push(`Concentração em ${anoA}: <b>${esc(empA[0][0])}</b> responde por <b>${(empA[0][1].v/totEmpA*100).toLocaleString('pt-BR',{maximumFractionDigits:1})}%</b> do valor${empA.length>1?` e as 3 maiores somam ${(empA.slice(0,3).reduce((s,[,d])=>s+d.v,0)/totEmpA*100).toLocaleString('pt-BR',{maximumFractionDigits:0})}%`:''}.`);
+  if(anoA===anoHoje && mesesA.length){
+    const decor=mesHoje+1, ritmo=tAfull.fat/decor, proj=ritmo*12;
+    ins.push(`Projeção de ${anoA} pelo ritmo médio atual (${fmtVal(ritmo)}/mês): <b>${fmtVal(proj)}</b> no ano.`);
+    const falta=tBfull.fat-tAfull.fat, rest=11-mesHoje;
+    if(tBfull.fat>0){ if(falta<=0) ins.push(`${anoA} já <b>superou</b> o total de ${anoB} (${fmtVal(tBfull.fat)}).`); else if(rest>0) ins.push(`Para igualar o total de ${anoB}, faltam <b>${fmtVal(falta)}</b>: cerca de <b>${fmtVal(falta/rest)}</b> por mês nos ${rest} mês(es) restantes.`); else ins.push(`Faltam ${fmtVal(falta)} para igualar o total de ${anoB}.`); }
+  }
+  const htmlIns = ins.map(t=>`<li>${t}</li>`).join('');
+
+  const aviso = (base==='rec' ? 'Base: mês de recebimento (fechamento da OS + 1 mês), a mesma da página Financeiro.' : 'Base: mês de fechamento da OS.') +
+                (incAb ? ' Inclui OS em aberto (projeção; mês estimado).' : ' Só OS finalizadas.') +
+                ' Saídas: impostos 12%, comissão do Paulo e R$ 1.050 fixos por mês decorrido (salário + contador).';
+
+  root.innerHTML = `
+    <p class="fc-aviso">${aviso}</p>
+    <div class="fc-kpis">${htmlKpi}</div>
+
+    <div class="g2" style="margin-bottom:16px;">
+      <div class="card"><div class="card-hd"><h3>Faturamento mês a mês</h3><p>${anoA} × ${anoB}</p></div>${cGraf1}</div>
+      <div class="card"><div class="card-hd"><h3>Lucro líquido mês a mês</h3><p>Depois de impostos, comissão e fixos</p></div>${cGraf2}</div>
+    </div>
+    <div class="g2" style="margin-bottom:16px;">
+      <div class="card"><div class="card-hd"><h3>Faturamento acumulado no ano</h3><p>Quem chegou mais longe a cada mês</p></div>${cGraf3}</div>
+      <div class="card"><div class="card-hd"><h3>Por trimestre</h3><p>${anoA} × ${anoB}</p></div>${cGraf4}</div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px;"><div class="card-hd"><h3>Detalhamento mês a mês</h3><p>Valores, variação, quantidade de OS e lucro de cada mês</p></div>
+      <div class="tw"><table class="fc-tab"><thead><tr><th>Mês</th><th class="r">Faturado ${anoA}</th><th class="r">Faturado ${anoB}</th><th class="r">Δ R$</th><th class="r">Δ % vs ${anoB}</th><th class="r">vs mês anterior</th><th class="c">OS ${anoA}</th><th class="c">OS ${anoB}</th><th class="r">Lucro ${anoA}</th><th class="r">Lucro ${anoB}</th><th class="r">Δ lucro</th></tr></thead>
+      <tbody>${linhasMes}${linhaTot}${linhaTotFull}</tbody></table></div></div>
+
+    <div class="card" style="margin-bottom:16px;"><div class="card-hd"><h3>Últimos 24 meses</h3><p>Evolução contínua do faturamento, sem separar por ano</p></div>${cGraf5}</div>
+
+    <div class="g2" style="margin-bottom:16px;">
+      <div class="card"><div class="card-hd"><h3>Ano a ano</h3><p>Todos os anos com movimento</p></div>${cGraf6}</div>
+      <div class="card"><div class="card-hd"><h3>Leitura automática</h3><p>O que os números dizem</p></div><ul class="fc-ins">${htmlIns||'<li>Sem dados suficientes.</li>'}</ul></div>
+    </div>
+    <div class="card" style="margin-bottom:16px;"><div class="card-hd"><h3>Todos os anos lado a lado</h3></div>${htmlAno}</div>
+
+    <div class="g2" style="margin-bottom:16px;">
+      <div class="card"><div class="card-hd"><h3>Por empresa</h3><p>${anoA} × ${anoB} (ano completo)</p></div>${_fcTabelaDelta(A.emp,B.emp,anoA,anoB,'Empresa',12)}</div>
+      <div class="card"><div class="card-hd"><h3>Por tipo de serviço</h3><p>${anoA} × ${anoB} (ano completo)</p></div>${_fcTabelaDelta(A.tipo,B.tipo,anoA,anoB,'Tipo',12)}</div>
+    </div>`;
+
+  _fcUltimo = { anoA, anoB, periodoTxt, A, B, tA, tB };
+}
+function _fcCalcularVazio(){ return { meses: Array.from({length:12},()=>({fat:0,n:0,com:0,nAb:0,fatAb:0})), emp:{}, tipo:{} }; }
+
+function fcExportarCSV(){
+  if(!isAdmin()) return;
+  if(!_fcUltimo){ renderDashFinComparativo(); }
+  const u=_fcUltimo; if(!u){ toast('Nada para exportar.','err'); return; }
+  const n=v=>(Number(v)||0).toFixed(2).replace('.',',');
+  const L=[['Mês',`Faturado ${u.anoA}`,`Faturado ${u.anoB}`,'Δ R$','Δ %',`OS ${u.anoA}`,`OS ${u.anoB}`,`Impostos ${u.anoA}`,`Comissão ${u.anoA}`,`Fixos ${u.anoA}`,`Lucro ${u.anoA}`,`Lucro ${u.anoB}`]];
+  for(let i=0;i<12;i++){ const a=u.A.meses[i], b=u.B.meses[i]; const d=_fcPct(a.fat,b.fat);
+    L.push([MESES[i], a.futuro?'':n(a.fat), b.futuro?'':n(b.fat), (a.futuro||b.futuro)?'':n(a.fat-b.fat), d===null||a.futuro?'':d.toFixed(1).replace('.',','), a.futuro?'':a.n, b.futuro?'':b.n, a.futuro?'':n(a.imp), a.futuro?'':n(a.com), a.futuro?'':n(a.fix), a.futuro?'':n(a.luc), b.futuro?'':n(b.luc)]); }
+  L.push([`Total (${u.periodoTxt})`, n(u.tA.fat), n(u.tB.fat), n(u.tA.fat-u.tB.fat), '', u.tA.n, u.tB.n, n(u.tA.imp), n(u.tA.com), n(u.tA.fix), n(u.tA.luc), n(u.tB.luc)]);
+  const csv='\ufeff'+L.map(r=>r.map(c=>{ const s=String(c==null?'':c); return /[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; }).join(';')).join('\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})); a.download=`comparativo-financeiro-${u.anoA}-vs-${u.anoB}.csv`; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500);
+}
+
 function renderDashComparativo() {
   const anoA=parseInt(document.getElementById('cmp-ano-a')?.value||2026);
   const anoB=parseInt(document.getElementById('cmp-ano-b')?.value||2025);
